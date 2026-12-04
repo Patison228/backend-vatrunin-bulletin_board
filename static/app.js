@@ -157,7 +157,6 @@ async function deleteAd(id) {
     });
     if (res.ok) {
         showSuccess("Удалено");
-        loadAds();
     } else if (res.status === 403) {
         showError("Вы не можете удалять чужие объявления");
     } else if (res.status === 404) {
@@ -202,7 +201,18 @@ async function editAd(ad) {
 }
 
 async function showResponses(adId) {
-    const res = await fetch(`/api/ads/${adId}/responses`);
+    // Передаем токен в заголовке
+    const res = await fetch(`/api/ads/${adId}/responses`, {
+        headers: { "Authorization": "Bearer " + token }
+    });
+    
+    // Обработка ошибок
+    if (!res.ok) {
+        if (res.status === 401) return showError("Войдите, чтобы просмотреть отклики");
+        if (res.status === 403) return showError("Вы не можете просматривать отклики на чужое объявление");
+        return showError("Ошибка загрузки откликов");
+    }
+
     const responses = await res.json();
     
     const content = document.getElementById("modal-content-body");
@@ -234,7 +244,6 @@ async function showResponses(adId) {
         content.appendChild(h4Add);
 
         const form = document.createElement("div");
-
         form.innerHTML = `
             <input type="text" id="resp-name" placeholder="Имя"><br>
             <input type="text" id="resp-phone" placeholder="Телефон"><br>

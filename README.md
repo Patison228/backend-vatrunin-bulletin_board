@@ -69,4 +69,4 @@ erDiagram
 
 ## Интерфейс
 
-<!-- С лабы 4: скриншот, например ![Интерфейс](docs/screenshot.png) -->
+![Интерфейс](docs/screenshot.png)

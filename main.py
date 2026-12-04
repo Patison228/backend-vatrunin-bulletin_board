@@ -423,10 +423,18 @@ def create_response(
         raise e
 
 @app.get("/api/ads/{ad_id}/responses", response_model=list[ResponseOut])
-def get_responses(ad_id: int, db: Session = Depends(get_db)):
+def get_responses(
+    ad_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user) 
+):
     ad = db.query(Ad).filter(Ad.id == ad_id).first()
     if not ad:
         raise HTTPException(status_code=404, detail="Ad not found")
+        
+    if ad.owner_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Вы не можете смотреть отклики на чужое объявление")
+        
     return db.query(Response).filter(Response.ad_id == ad_id).all()
 
 # SSE Endpoint 
