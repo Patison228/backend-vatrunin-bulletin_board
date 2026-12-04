@@ -1,6 +1,5 @@
 let token = localStorage.getItem("token");
 
-// --- Утилиты для показа сообщений ---
 function showError(msg) {
     const box = document.getElementById("error-box");
     box.textContent = msg; 
@@ -15,7 +14,6 @@ function showSuccess(msg) {
     setTimeout(() => box.classList.add("hidden"), 3000);
 }
 
-// --- Авторизация ---
 async function checkAuth() {
     if (!token) {
         document.getElementById("login-section").classList.remove("hidden");
@@ -77,7 +75,6 @@ async function register() {
     }
 }
 
-// --- Работа с объявлениями ---
 async function loadAds() {
     const container = document.getElementById("ads-list");
     container.innerHTML = ""; 
@@ -94,7 +91,6 @@ async function loadAds() {
         const div = document.createElement("div");
         div.className = "ad-item";
         
-        // Защита от XSS через textContent
         const title = document.createElement("h3");
         title.textContent = ad.title; 
         
@@ -110,11 +106,10 @@ async function loadAds() {
         div.appendChild(document.createElement("br"));
         div.appendChild(document.createElement("br"));
 
-        // Кнопки для авторизованных
         if (token) {
             const btnEdit = document.createElement("button");
             btnEdit.textContent = "Редактировать";
-            btnEdit.onclick = () => editAd(ad); // Это безопасно для CSP, т.к. задается в JS
+            btnEdit.onclick = () => editAd(ad); 
             div.appendChild(btnEdit);
 
             const btnDelete = document.createElement("button");
@@ -123,7 +118,6 @@ async function loadAds() {
             div.appendChild(btnDelete);
         }
 
-        // Кнопка откликов (доступна всем)
         const btnResp = document.createElement("button");
         btnResp.textContent = "Отклики";
         btnResp.onclick = () => showResponses(ad.id);
@@ -175,7 +169,7 @@ async function deleteAd(id) {
 
 async function editAd(ad) {
     const newTitle = prompt("Новое название:", ad.title);
-    if (newTitle === null) return; // Если нажали отмену в названии, отменяем всё
+    if (newTitle === null) return; 
 
     const newPriceStr = prompt("Новая цена:", ad.price);
     if (newPriceStr === null) return; 
@@ -199,7 +193,6 @@ async function editAd(ad) {
 
     if (res.ok) {
         showSuccess("Обновлено");
-        // loadAds() вызовется через SSE, но если SSE не настроен, можно оставить
         loadAds(); 
     } else if (res.status === 403) {
         showError("Вы не можете редактировать чужое объявление");
@@ -208,7 +201,6 @@ async function editAd(ad) {
     }
 }
 
-// --- Отклики ---
 async function showResponses(adId) {
     const res = await fetch(`/api/ads/${adId}/responses`);
     const responses = await res.json();
@@ -242,7 +234,7 @@ async function showResponses(adId) {
         content.appendChild(h4Add);
 
         const form = document.createElement("div");
-        // Здесь инлайн HTML безопасен, так как это статичный текст, а не пользовательские данные
+
         form.innerHTML = `
             <input type="text" id="resp-name" placeholder="Имя"><br>
             <input type="text" id="resp-phone" placeholder="Телефон"><br>
@@ -285,7 +277,7 @@ function closeModal() {
     document.getElementById("modal").classList.add("hidden");
 }
 
-// --- SSE (Реальное время) ---
+
 function setupSSE() {
     const eventSource = new EventSource("/api/events");
     
@@ -301,7 +293,6 @@ function setupSSE() {
     };
 }
 
-// --- Привязка событий к кнопкам (вместо onclick в HTML) ---
 document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btn-login").addEventListener("click", login);
     document.getElementById("btn-register").addEventListener("click", register);
@@ -309,7 +300,6 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btn-create").addEventListener("click", createAd);
     document.getElementById("btn-close-modal").addEventListener("click", closeModal);
 
-    // Инициализация
     setupSSE();
     checkAuth().then(loadAds);
 });

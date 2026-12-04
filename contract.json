@@ -49,5 +49,11 @@
     "token_field": "access_token",
     "owner_field": "owner_id",
     "admin": { "username": "admin", "password": "admin-test-pass" }
+  },
+
+  "frontend_url": "http://localhost:8000",
+  "realtime": { 
+      "type": "sse", 
+      "path": "/api/events" 
   }
 }

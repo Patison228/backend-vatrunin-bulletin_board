@@ -103,7 +103,7 @@ def create_access_token(user: User) -> str:
 
 app = FastAPI(title="Доска объявлений")
 
-# --- ЛАБА 4: CORS ---
+# CORS 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -112,7 +112,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- ЛАБА 4: SSE Брокер для реального времени ---
+# SSE Брокер
 class EventBroker:
     def __init__(self):
         self.listeners = []
@@ -133,7 +133,7 @@ class EventBroker:
 
 broker = EventBroker()
 
-# --- ЛАБА 4: Отдача фронтенда ---
+# отдача фронта
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
@@ -190,10 +190,11 @@ async def log_requests(request: Request, call_next):
     print(f"{request.method} {request.url.path} {response.status_code} {elapsed_ms:.1f}ms")
     return response
 
-# --- ЛАБА 4: Заголовки безопасности ---
+# заголовки без-ти 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
     return response
@@ -309,7 +310,7 @@ def create_ad(
     db.commit()
     db.refresh(ad)
     
-    # --- ЛАБА 4: SSE Событие ---
+    # SSE Событие 
     broker.publish({"type": "ad_created", "ad": {"id": ad.id, "title": ad.title, "price": ad.price, "status": ad.status}})
     
     return ad
@@ -387,7 +388,7 @@ def delete_ad(
     db.delete(ad)
     db.commit()
     
-    # --- ЛАБА 4: SSE Событие ---
+    # SSE Событие 
     broker.publish({"type": "ad_deleted", "id": ad_id_to_delete})
 
 @app.post("/api/ads/{ad_id}/responses", status_code=201, response_model=ResponseOut)
@@ -428,7 +429,7 @@ def get_responses(ad_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Ad not found")
     return db.query(Response).filter(Response.ad_id == ad_id).all()
 
-# --- ЛАБА 4: SSE Endpoint ---
+# SSE Endpoint 
 @app.get("/api/events")
 async def sse_events():
     return StreamingResponse(
