@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Доска объявлений</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        .hidden { display: none; }
+        .error { color: red; }
+        .success { color: green; }
+        .ad-item { border: 1px solid #000; padding: 10px; margin-bottom: 10px; }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+        .modal-content { background: white; padding: 20px; margin: 50px auto; max-width: 500px; border: 1px solid #000; }
+    </style>
+</head>
+<body>
+    <h1>Доска объявлений</h1>
+
+    <div id="error-box" class="error hidden"></div>
+    <div id="success-box" class="success hidden"></div>
+
+    <!-- Блок Логина -->
+    <div id="login-section">
+        <h2>Вход</h2>
+        <input type="text" id="username" placeholder="Логин">
+        <input type="password" id="password" placeholder="Пароль">
+        <button id="btn-login">Войти</button>
+        <button id="btn-register">Зарегистрироваться</button>
+    </div>
+
+    <!-- Блок для авторизованных -->
+    <div id="auth-section" class="hidden">
+        <p>Вы вошли как: <b id="current-user"></b> <button id="btn-logout">Выйти</button></p>
+        
+        <h3>Создать объявление</h3>
+        <input type="text" id="new-title" placeholder="Название">
+        <input type="number" id="new-price" placeholder="Цена">
+        <button id="btn-create">Добавить</button>
+    </div>
+
+    <!-- Список объявлений -->
+    <h2>Объявления</h2>
+    <div id="ads-list">Загрузка...</div>
+
+    <!-- Модальное окно -->
+    <div id="modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3 id="modal-title">Заголовок</h3>
+            <div id="modal-content-body"></div>
+            <button id="btn-close-modal">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- Подключаем скрипт -->
+    <script src="/static/app.js"></script>
+</body>
+</html>

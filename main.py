@@ -1,11 +1,15 @@
 import time
 import os
+import json
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, Query, Depends, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float, ForeignKey, func, DateTime
@@ -24,7 +28,6 @@ from schemas import (
 
 load_dotenv()
 
-
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise ValueError("DATABASE_URL не задан в .env")
@@ -36,11 +39,9 @@ JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin-test-pass")
 
-
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
-
 
 class User(Base):
     __tablename__ = "users"
@@ -48,7 +49,6 @@ class User(Base):
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
     role = Column(String, default="user", nullable=False)
-
 
 class Ad(Base):
     __tablename__ = "ads"
@@ -59,7 +59,6 @@ class Ad(Base):
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     responses = relationship("Response", back_populates="ad", cascade="all, delete-orphan")
 
-
 class Response(Base):
     __tablename__ = "responses"
     id = Column(Integer, primary_key=True, index=True)
@@ -69,7 +68,6 @@ class Response(Base):
     message = Column(String, default="")
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     ad = relationship("Ad", back_populates="responses")
-
 
 class LoginAttempt(Base):
     __tablename__ = "login_attempts"
@@ -83,17 +81,14 @@ Base.metadata.create_all(bind=engine)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
-
 
 def verify_password(plain: str, hashed: str) -> bool:
     try:
         return pwd_context.verify(plain, hashed)
     except Exception:
         return False
-
 
 def create_access_token(user: User) -> str:
     now = datetime.now(timezone.utc)
@@ -106,11 +101,46 @@ def create_access_token(user: User) -> str:
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
-
 app = FastAPI(title="Доска объявлений")
 
-bearer_scheme = HTTPBearer(auto_error=False)
+# --- ЛАБА 4: CORS ---
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
+# --- ЛАБА 4: SSE Брокер для реального времени ---
+class EventBroker:
+    def __init__(self):
+        self.listeners = []
+
+    async def subscribe(self):
+        queue = asyncio.Queue()
+        self.listeners.append(queue)
+        try:
+            while True:
+                data = await queue.get()
+                yield f"data: {json.dumps(data)}\n\n"
+        finally:
+            self.listeners.remove(queue)
+
+    def publish(self, event: dict):
+        for queue in self.listeners:
+            queue.put_nowait(event)
+
+broker = EventBroker()
+
+# --- ЛАБА 4: Отдача фронтенда ---
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@app.get("/")
+def serve_frontend():
+    return FileResponse("static/index.html")
+
+bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_db():
     db = SessionLocal()
@@ -118,7 +148,6 @@ def get_db():
         yield db
     finally:
         db.close()
-
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
@@ -146,14 +175,12 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="User not found")
     return user
 
-
 def require_owner_or_admin(obj, user: User):
     if user.role == "admin":
         return
     
     if obj.owner_id != user.id:
         raise HTTPException(status_code=403, detail="Forbidden")
-
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
@@ -163,6 +190,13 @@ async def log_requests(request: Request, call_next):
     print(f"{request.method} {request.url.path} {response.status_code} {elapsed_ms:.1f}ms")
     return response
 
+# --- ЛАБА 4: Заголовки безопасности ---
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
+    return response
 
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError):
@@ -170,7 +204,6 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     loc = err["loc"]
     field = str(loc[-1]) if loc else "unknown"
     return JSONResponse(status_code=400, content={"error": err["msg"], "field": field})
-
 
 @app.on_event("startup")
 def ensure_admin():
@@ -189,11 +222,9 @@ def ensure_admin():
     finally:
         db.close()
 
-
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
 
 @app.post("/auth/register", status_code=201, response_model=UserOut)
 def register(data: UserCreate, db: Session = Depends(get_db)):
@@ -212,7 +243,6 @@ def register(data: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return user
-
 
 @app.post("/auth/login", response_model=Token)
 def login(data: UserCreate, db: Session = Depends(get_db)):
@@ -259,11 +289,9 @@ def login(data: UserCreate, db: Session = Depends(get_db)):
 
     return Token(access_token=create_access_token(user))
 
-
 @app.get("/auth/me", response_model=UserOut)
 def me(current_user: User = Depends(get_current_user)):
     return current_user
-
 
 @app.post("/api/ads", status_code=201, response_model=AdResponse)
 def create_ad(
@@ -280,8 +308,11 @@ def create_ad(
     db.add(ad)
     db.commit()
     db.refresh(ad)
+    
+    # --- ЛАБА 4: SSE Событие ---
+    broker.publish({"type": "ad_created", "ad": {"id": ad.id, "title": ad.title, "price": ad.price, "status": ad.status}})
+    
     return ad
-
 
 @app.get("/api/ads", response_model=list[AdResponse])
 def get_ads(
@@ -297,7 +328,6 @@ def get_ads(
     if q:
         query = query.filter(Ad.title.ilike(f"%{q}%"))
     return query.offset(offset).limit(limit).all()
-
 
 @app.get("/api/ads/stats", response_model=list[AdStats])
 def get_stats(db: Session = Depends(get_db)):
@@ -315,14 +345,12 @@ def get_stats(db: Session = Depends(get_db)):
     )
     return stats
 
-
 @app.get("/api/ads/{ad_id}", response_model=AdResponse)
 def get_ad(ad_id: int, db: Session = Depends(get_db)):
     ad = db.query(Ad).filter(Ad.id == ad_id).first()
     if not ad:
         raise HTTPException(status_code=404, detail="Ad not found")
     return ad
-
 
 @app.patch("/api/ads/{ad_id}", response_model=AdResponse)
 def update_ad(
@@ -344,7 +372,6 @@ def update_ad(
     db.refresh(ad)
     return ad
 
-
 @app.delete("/api/ads/{ad_id}", status_code=204)
 def delete_ad(
     ad_id: int,
@@ -355,9 +382,13 @@ def delete_ad(
     if not ad:
         raise HTTPException(status_code=404, detail="Ad not found")
     require_owner_or_admin(ad, current_user)
+    
+    ad_id_to_delete = ad.id
     db.delete(ad)
     db.commit()
-
+    
+    # --- ЛАБА 4: SSE Событие ---
+    broker.publish({"type": "ad_deleted", "id": ad_id_to_delete})
 
 @app.post("/api/ads/{ad_id}/responses", status_code=201, response_model=ResponseOut)
 def create_response(
@@ -377,7 +408,7 @@ def create_response(
             name=data.name,
             phone=data.phone,
             message=data.message,
-            owner_id=current_user.id,  # ставит сервер
+            owner_id=current_user.id,
         )
         db.add(resp)
         db.commit()
@@ -390,7 +421,6 @@ def create_response(
         db.rollback()
         raise e
 
-
 @app.get("/api/ads/{ad_id}/responses", response_model=list[ResponseOut])
 def get_responses(ad_id: int, db: Session = Depends(get_db)):
     ad = db.query(Ad).filter(Ad.id == ad_id).first()
@@ -398,6 +428,14 @@ def get_responses(ad_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Ad not found")
     return db.query(Response).filter(Response.ad_id == ad_id).all()
 
+# --- ЛАБА 4: SSE Endpoint ---
+@app.get("/api/events")
+async def sse_events():
+    return StreamingResponse(
+        broker.subscribe(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"}
+    )
 
 @app.get("/api/stats", response_model=list[AdStats])
 def legacy_stats(db: Session = Depends(get_db)):
