@@ -12,7 +12,7 @@
     { "body": { "title": "Тест", "price": -5 }, "field": "price" }
   ],
   "filter": { "param": "status", "value": "active", "other": "sold" },
-  
+
   "text_field": "title",
   "search": { "param": "q", "field": "title" },
   "child": {
@@ -52,8 +52,30 @@
   },
 
   "frontend_url": "http://localhost:8000",
-  "realtime": { 
-      "type": "sse", 
-      "path": "/api/events" 
-  }
+  "realtime": {
+    "type": "sse",
+    "path": "/api/events"
+  },
+
+  "compose_service": "backend",
+  "second_service": {
+    "name": "reports",
+    "trigger": {
+      "method": "POST",
+      "path": "/api/ads/{id}/responses",
+      "body": { "name": "Иванов", "phone": "+79990001122", "message": "Проверка" }
+    },
+    "expect_when_down": [503]
+  },
+  "proxy_url": "http://localhost:8080",
+  "cache": { "path": "/api/ads/stats", "header": "X-Cache" },
+  "broker": {
+    "consumer": "notifier",
+    "trigger": {
+      "method": "POST",
+      "path": "/api/ads/{id}/responses",
+      "body": { "name": "bc-{tag}", "phone": "+79990001122", "message": "" }
+    }
+  },
+  "public_url": null
 }
